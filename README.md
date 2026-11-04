@@ -4,14 +4,16 @@
 
 In federated learning (FL) many clients train one shared model without sharing their data: each client trains on its own data and a server averages the models. In practice the clients hold very different data (non-IID), for example hospitals that see different diseases.
 
-This repository studies FL when every client's model is a **hybrid quantum neural network**: a small CNN turns each image into 4 angles, a 4-qubit variational quantum circuit (VQC) processes them, and a readout layer turns the 4 measured Pauli-Z values into class scores. We create label skew with a Dirichlet split, measure it with an EMD proxy, and compare methods on the same seeds with paired tests.
+This repository studies FL when every client's model is a **hybrid quantum neural network**: a small CNN turns each image into 4 angles, a 4-qubit variational quantum circuit (VQC) processes them, and a readout layer turns the 4 measured Pauli-Z values into class scores. We create label skew with a Dirichlet split, measure it with an EMD proxy, and compare methods on the same seeds with paired tests. All circuits are simulated with PennyLane on a CPU.
 
-What we found:
+Key findings:
 
 - The hybrid model is much more fragile under label skew than a classical CNN (Fashion-MNIST: it loses 41.4 accuracy points from IID to Dirichlet α = 0.1, the CNN loses 7.9).
 - The standard fixes we tested (a proximal term on the quantum parameters or on all parameters, entropy-weighted aggregation, a calibrated local loss) give no reliable gain over 8 seeds.
+- The problem is not in the circuit: on Fashion-MNIST at α = 0.1 the 24 circuit angles move by only about 2% of their size per round, while the classical readout head moves by about 38%.
 - The cause is **readout collapse**: the readout maps only 4 measured values to 10 classes, and averaging it across skewed clients leaves some classes with no region where they can win, so they can never be predicted. At α = 0.1 the readout learned by FedAvg leaves on average 1.7 (Fashion-MNIST), 2.4 (MNIST), 1.8 (PathMNIST) and 3.0 (CIFAR-10) classes unreachable, up to 6 on one seed.
-- **Fixed class observables (FCO)** freeze the readout as one fixed quantum observable per class, the same on every client and never averaged. Every class stays reachable by construction.
+- **Fixed class observables (FCO)** freeze the readout as one fixed quantum observable per class, the same on every client and never averaged. Every class stays reachable by construction, and the method adds no parameters, no communication and no extra measurement settings.
+- On Fashion-MNIST and MNIST, FCO helps the hybrid model much more than an identical classical model (+16.77 against +5.02 points on Fashion-MNIST, +19.62 against +3.30 on MNIST, at α = 0.1).
 
 ## Method: fixed class observables (FCO)
 
@@ -57,6 +59,8 @@ Seeds: Fashion-MNIST 8 for FedAvg, FCO and the twin (the CNN 3 at IID and α = 0
 CIFAR-10 (colour photos, resized from 32 x 32 to 28 x 28 so that every model is unchanged) is hard for every model at this size: even the classical CNN reaches only 63% with IID data, so its results are best read relative to the CNN. From IID to α = 0.1 the hybrid model with FedAvg keeps 49% of its accuracy, with FCO 59%, and the CNN 84%.
 
 More clients (Fashion-MNIST, α = 0.1, 5 seeds): the FCO gain over FedAvg is +15.5 with 10 clients, +16.4 with 20, +25.0 with 50 and +15.2 with 100, better on every seed each time (p = 0.009, 0.033, 0.001, 0.011). FCO stays between 58% and 64% from 10 to 100 clients, FedAvg between 39% and 47%.
+
+Longer training (Fashion-MNIST, α = 0.1, 3 seeds): after 50 rounds FedAvg improves to 49.42% and FCO to 64.65%, so FCO is still 15.2 points ahead.
 
 Readout ablations (Fashion-MNIST, α = 0.1, 8 seeds): random frozen head 28.33, random unit codes 54.97, Pauli observables 57.23, FCO 60.37.
 
@@ -156,11 +160,29 @@ python experiments/eval_entanglement.py --dataset fashionmnist
 python experiments/eval_noise.py --dataset fashionmnist
 ```
 
-Every run writes a CSV to `results/tables/<folder>/` (test accuracy, loss, per-class accuracy, per-layer drift and agreement for every round, and the measured EMD) and its final model to `results/models/<folder>/`. Runs on MNIST, PathMNIST and CIFAR-10 go to their own folders. The same seed gives the same client split, the same starting weights and the same data order, so every result can be repeated exactly. The notebooks read these folders and produce all tables and figures.
+## Outputs and reproducibility
+
+Every run writes a CSV to `results/tables/<folder>/` (test accuracy, loss, per-class accuracy, per-layer drift and agreement for every round, and the measured EMD) and its final model to `results/models/<folder>/`. Runs on MNIST, PathMNIST and CIFAR-10 go to their own folders. The notebooks read these folders and produce all tables and figures of the report.
+
+The same seed gives the same client split, the same starting weights and the same data order, so every result can be repeated exactly. This was checked on 33 repeated runs, which gave identical accuracy and loss in every round. Result files, saved models and downloaded datasets are not in git; running the commands above recreates them.
+
+## Limitations
+
+- No quantum advantage is claimed: the classical twin and the classical CNN are more accurate than every hybrid model. FCO is a fix for the quantum readout, not a better classifier than classical networks.
+- All results come from simulators. Finite shots, depolarizing gate noise and readout errors were simulated, but not the full noise of real hardware, and the models were trained without noise and only tested with it.
+- The circuit has 4 qubits and 2 layers. With single-qubit observables the code used by FCO holds at most 2(n + 1) classes for n qubits.
+- FCO needs about 100 shots per reading; with 10 shots it loses more accuracy than FedAvg.
+- The tests with 20, 50 and 100 clients were run on Fashion-MNIST only.
+
+## Author
+
+Arya Mulay, Vellore Institute of Technology (VIT), Vellore, India.
+
+The problem statement was given by Dr. Aswani Kumar Cherukuri (VIT Vellore), who also reviewed the work. The project was done as a course project at VIT in 2026.
 
 ## References
 
-The 31 references of the project report, numbered as in the report (IEEE style). The papers are in `Lit review/`, with file names that start with the same number (arXiv or open-access versions where the published version is not open). Reference 24 is a textbook and is not included.
+The 31 references cited in the project report, numbered as in the report (IEEE style). The papers are in `Lit review/`, with file names that start with the same number (arXiv or open-access versions where the published version is not open). Reference 24 is a textbook and is not included.
 
 1. H. B. McMahan, E. Moore, D. Ramage, S. Hampson, and B. A. y Arcas, "Communication-efficient learning of deep networks from decentralized data," in Proc. 20th Int. Conf. Artif. Intell. Statist. (AISTATS), PMLR, vol. 54, 2017, pp. 1273-1282.
 2. T.-M. H. Hsu, H. Qi, and M. Brown, "Measuring the effects of non-identical data distribution for federated visual classification," arXiv:1909.06335, 2019.
