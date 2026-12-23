@@ -180,6 +180,8 @@ Arya Mulay, Vellore Institute of Technology (VIT), Vellore, India.
 
 The problem statement was given by Dr. Aswani Kumar Cherukuri (VIT Vellore), who also reviewed the work. The project was done as a course project at VIT in 2026.
 
+A manuscript based on this work, co-authored with Prof. Aswani Kumar Cherukuri, is under review at a Springer journal.
+
 ## References
 
 The 31 references cited in the project report, numbered as in the report (IEEE style). The papers are in `Lit review/`, with file names that start with the same number (arXiv or open-access versions where the published version is not open). Reference 24 is a textbook and is not included.
